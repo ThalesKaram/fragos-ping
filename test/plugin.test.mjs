@@ -177,3 +177,24 @@ test('PG-05: código mal digitado não instala nada', async () => {
   assert.equal(r.status, 1);
   assert.match(r.stdout, /^Use:/);
 });
+
+test('PG-05: --hermes conecta o Hermes mesmo com o Claude Code instalado', async () => {
+  const log = join(home, 'claude.log');
+  const fake = `"${process.execPath}" "${join(import.meta.dirname, 'fake-claude.mjs')}"`;
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'bin', 'install.mjs'), 'zzzzzz', '--hermes'], {
+    env: { ...env(), FRAGOS_CLAUDE: fake, FRAGOS_HERMES: fake, FAKE_LOG: log },
+    encoding: 'utf8',
+  });
+  assert.match(r.stdout, /^Hermes/);
+  // O Claude Code nem foi chamado.
+  assert.throws(() => readFileSync(log, 'utf8'), /ENOENT/);
+});
+
+test('PG-05: --claude sem Claude Code instalado avisa e não tenta o Hermes', () => {
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'bin', 'install.mjs'), 'abc234', '--claude'], {
+    env: { ...env(), FRAGOS_CLAUDE: 'comando-que-nao-existe', FRAGOS_HERMES: 'comando-que-nao-existe' },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /Claude Code/);
+});

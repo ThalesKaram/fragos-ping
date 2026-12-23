@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Instalação em um comando (PG-05): npx github:ThalesKaram/fragos-ping <código>
-// Acha o Claude Code (preferido) ou o Hermes, instala o plugin e conecta com o código do app.
+// Instalação em um comando (PG-05): npx github:ThalesKaram/fragos-ping <código> [--claude | --hermes]
+// Com --claude ou --hermes, conecta só aquele; sem nada, acha o Claude Code (preferido) ou o Hermes.
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -8,7 +8,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const code = (process.argv[2] ?? '').trim().toUpperCase();
+const args = process.argv.slice(2);
+const code = (args.find((a) => !a.startsWith('--')) ?? '').trim().toUpperCase();
+const only = args.includes('--hermes') ? 'hermes' : args.includes('--claude') ? 'claude' : null;
 const home = process.env.FRAGOS_HOME ?? homedir();
 
 /** Roda um comando do sistema (o Windows precisa do shell para os atalhos .cmd). */
@@ -18,11 +20,16 @@ const CLAUDE = process.env.FRAGOS_CLAUDE ?? 'claude';
 const HERMES = process.env.FRAGOS_HERMES ?? 'hermes';
 
 if (!/^[A-Z0-9]{6}$/.test(code)) {
-  console.log('Use: npx github:ThalesKaram/fragos-ping <código de 6 letras/números mostrado no app Ping>');
+  console.log('Use: npx github:ThalesKaram/fragos-ping <código de 6 letras/números mostrado no app Ping> [--claude | --hermes]');
   process.exit(1);
 }
 
-if (has(CLAUDE)) {
+if (only === 'claude' && !has(CLAUDE)) {
+  console.log('Não achei o Claude Code neste computador (comando `claude`). Instale e rode de novo.');
+  process.exit(1);
+}
+
+if (only !== 'hermes' && has(CLAUDE)) {
   console.log('Claude Code encontrado. Instalando o plugin Ping…');
   const add = run(CLAUDE, ['plugin', 'marketplace', 'add', 'ThalesKaram/fragos-ping']);
   if (add.status !== 0) run(CLAUDE, ['plugin', 'marketplace', 'update', 'fragos']);
@@ -39,7 +46,7 @@ if (has(CLAUDE)) {
   process.exit(r.stdout.startsWith('OK') ? 0 : 1);
 }
 
-if (has(HERMES) || existsSync(join(home, '.hermes'))) {
+if (only === 'hermes' || has(HERMES) || existsSync(join(home, '.hermes'))) {
   console.log('Hermes encontrado. Conectando…');
   const py = has('python3') ? 'python3' : 'python';
   const r = run(py, [JSON.stringify(join(root, 'hermes/connect.py')), code]);
