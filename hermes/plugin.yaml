@@ -1,0 +1,4 @@
+name: fragos_ping
+version: 1.0.0
+description: Avisa no celular (app Ping do FragOS) quando o agente termina de responder e quando o limite do Claude acaba.
+author: Thales Karam

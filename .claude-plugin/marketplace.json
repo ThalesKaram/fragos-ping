@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "fragos",
+  "description": "Plugins do FragOS.",
+  "owner": { "name": "Thales Karam", "url": "https://github.com/ThalesKaram" },
+  "plugins": [
+    {
+      "name": "ping",
+      "description": "Avisa no celular (app Ping do FragOS) quando o Claude termina de responder e mostra o uso do limite.",
+      "source": "./claude-code",
+      "category": "productivity"
+    }
+  ]
+}
