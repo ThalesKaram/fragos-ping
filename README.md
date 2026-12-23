@@ -4,25 +4,15 @@ Plugins que avisam no celular (app **Ping** do FragOS) quando o Claude termina d
 
 ## Conectar
 
-No app Ping, toque em **Conectar computador**. Ele mostra um código e uma mensagem pronta: cole a mensagem no Claude Code ou no Hermes Agent e pronto.
-
-### Claude Code (terminal, app desktop na aba Code, VS Code)
+No app Ping, toque em **Conectar computador** e em **Copiar mensagem**. Cole no Claude Code ou no Hermes Agent e envie: ele roda
 
 ```
-/plugin marketplace add ThalesKaram/fragos-ping
-/plugin install ping@fragos
-/ping:conectar <código>
+npx github:ThalesKaram/fragos-ping <código>
 ```
 
-Precisa do [Node.js](https://nodejs.org). A barra de status que você já usava continua aparecendo: o Ping só lê dela o uso do limite.
+que acha o Claude Code (preferido) ou o Hermes, instala o plugin e conecta. Também dá para rodar essa linha direto no terminal. Precisa do [Node.js](https://nodejs.org).
 
-### Hermes Agent
-
-```
-git clone https://github.com/ThalesKaram/fragos-ping ~/.fragos/fragos-ping
-python ~/.fragos/fragos-ping/hermes/connect.py <código>
-hermes plugins enable fragos_ping
-```
+A barra de status que você já usava continua aparecendo: o Ping só lê dela o uso do limite.
 
 ## O que é enviado
 

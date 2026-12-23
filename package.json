@@ -1,0 +1,11 @@
+{
+  "name": "fragos-ping",
+  "version": "1.0.2",
+  "private": true,
+  "description": "Conecta o Claude Code ou o Hermes Agent ao app Ping do FragOS: npx github:ThalesKaram/fragos-ping <código>",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "fragos-ping": "bin/install.mjs" },
+  "files": ["bin", "claude-code", "hermes"],
+  "engines": { "node": ">=18" }
+}

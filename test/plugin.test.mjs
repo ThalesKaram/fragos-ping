@@ -152,3 +152,28 @@ test('PG-14: sem rede sai 0 em menos de 4 s', async () => {
   assert.equal(r.status, 0);
   assert.ok(Date.now() - t0 < 4000);
 });
+
+test('PG-05: um comando instala o plugin no Claude Code e conecta', async () => {
+  const log = join(home, 'claude.log');
+  const fake = `"${process.execPath}" "${join(import.meta.dirname, 'fake-claude.mjs')}"`;
+  const r = await new Promise((resolve) => {
+    const p = spawn(process.execPath, [join(import.meta.dirname, '..', 'bin', 'install.mjs'), 'abc234'], {
+      env: { ...env(), FRAGOS_CLAUDE: fake, FAKE_LOG: log },
+    });
+    let stdout = '';
+    p.stdout.on('data', (d) => (stdout += d));
+    p.on('close', (status) => resolve({ status, stdout }));
+  });
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /OK: computador conectado/);
+  const calls = readFileSync(log, 'utf8');
+  assert.match(calls, /plugin marketplace add ThalesKaram\/fragos-ping/);
+  assert.match(calls, /plugin install ping@fragos/);
+  assert.equal(config().connections.claude_code.token, 'tok');
+});
+
+test('PG-05: código mal digitado não instala nada', async () => {
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'bin', 'install.mjs'), 'xx'], { env: env(), encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^Use:/);
+});
