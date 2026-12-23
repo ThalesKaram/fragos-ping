@@ -112,6 +112,13 @@ test('PG-61: a resposta da API liga o trecho para os próximos avisos', async ()
   assert.equal(got[1].body.preview, 'oi');
 });
 
+test('PG-15: SessionStart registra a sessão com a pasta, sem resposta', async () => {
+  writeConfig({ connections: { claude_code: { token: 'tok' } } });
+  const r = await run('start.mjs', [], JSON.stringify({ session_id: 'abc', cwd: '/home/eu/frag-api', source: 'startup' }));
+  assert.equal(r.status, 0);
+  assert.deepEqual(got[0].body, { type: 'session', sessionId: 'abc', folder: 'frag-api' });
+});
+
 test('PG-60: 401 (desconectado no app) apaga o token local', async () => {
   writeConfig({ connections: { claude_code: { token: 'dead' } } });
   await run('stop.mjs', [], JSON.stringify({ session_id: 's1', cwd: '/a/b' }));

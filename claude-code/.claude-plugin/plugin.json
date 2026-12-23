@@ -1,8 +1,11 @@
 {
   "name": "ping",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Avisa no celular (app Ping do FragOS) quando o Claude termina de responder e mostra o uso do limite.",
-  "author": { "name": "Thales Karam", "url": "https://github.com/ThalesKaram" },
+  "author": {
+    "name": "Thales Karam",
+    "url": "https://github.com/ThalesKaram"
+  },
   "repository": "https://github.com/ThalesKaram/fragos-ping",
   "license": "MIT"
 }
