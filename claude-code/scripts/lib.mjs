@@ -1,5 +1,5 @@
 // Comum aos scripts do plugin Ping. Nunca derruba o Claude: erro de rede é engolido.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,21 +8,38 @@ const home = () => process.env.FRAGOS_HOME ?? homedir();
 export const configPath = () => join(home(), '.fragos', 'ping.json');
 export const claudeSettingsPath = () => join(home(), '.claude', 'settings.json');
 
+/** JSON do arquivo (aceita BOM). Arquivo inexistente: `fallback`. Outro erro: lança, para nunca sobrescrever o que não deu para ler. */
+export function readJsonStrict(path, fallback) {
+  let text;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return fallback;
+    throw e;
+  }
+  return JSON.parse(text.replace(/^\ufeff/, ''));
+}
+
+/** Para arquivos nossos: qualquer erro vira `fallback`. */
 export function readJson(path, fallback) {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'));
+    return readJsonStrict(path, fallback);
   } catch {
     return fallback;
   }
 }
 
-export function writeJson(path, value) {
+/** Grava inteiro de uma vez (arquivo temporário + rename): leitura concorrente nunca vê arquivo pela metade. */
+export function writeJson(path, value, mode) {
   mkdirSync(join(path, '..'), { recursive: true });
-  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', mode ? { mode } : undefined);
+  renameSync(tmp, path);
 }
 
 export const readConfig = () => readJson(configPath(), {});
-export const saveConfig = (c) => writeJson(configPath(), c);
+export const saveConfig = (c) => writeJson(configPath(), c, 0o600);
+export const pingDir = () => join(home(), '.fragos', 'ping');
 export const apiUrl = (c) => process.env.FRAGOS_API ?? c.apiUrl ?? DEFAULT_API;
 
 /** POST com tempo máximo de 3 s; devolve a resposta ou null. */
@@ -48,7 +65,14 @@ export async function sendEvent(event) {
   if (res?.status === 401) {
     delete c.connections.claude_code;
     saveConfig(c);
+    return;
   }
+  // PG-61: a API diz se o app quer o trecho; sem isso, o trecho não sai daqui.
+  if (res?.ok) {
+    const body = await res.json().catch(() => null);
+    if (typeof body?.showPreview === 'boolean' && body.showPreview !== c.showPreview) saveConfig({ ...readConfig(), showPreview: body.showPreview });
+  }
+  return res;
 }
 
 export async function readStdin() {

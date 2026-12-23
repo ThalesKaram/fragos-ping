@@ -1,6 +1,6 @@
 """Plugin do Hermes Agent para o app Ping do FragOS (PG-12, PG-14).
 
-Manda só: o nome da pasta, o id da sessão e, se o app permitir, o começo da resposta.
+Manda só: o nome da pasta (ou a plataforma), o id da sessão e, só com "Mostrar trecho" ligado no app, o começo da resposta.
 Nunca derruba o agente: erros de rede são ignorados e o envio tem 3 s de limite.
 """
 
@@ -30,26 +30,37 @@ def read_config() -> dict:
 def save_config(c: dict) -> None:
     p = config_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(c, indent=2) + "\n", encoding="utf-8")
+    tmp = p.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(c, indent=2) + "\n", encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, p)
 
 
 def api_url(c: dict) -> str:
     return os.environ.get("FRAGOS_API") or c.get("apiUrl") or DEFAULT_API
 
 
-def post(url: str, body: dict, token: str | None = None) -> int | None:
-    """POST com 3 s de limite; devolve o status HTTP ou None sem rede."""
+def post(url: str, body: dict, token: str | None = None) -> tuple[int | None, dict]:
+    """POST com 3 s de limite; devolve (status HTTP ou None sem rede, corpo JSON ou {})."""
     headers = {"content-type": "application/json"}
     if token:
         headers["authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=3) as r:
-            return r.status
+            raw = r.read()
+            try:
+                body = json.loads(raw) if raw else {}
+            except ValueError:
+                body = {}
+            return r.status, body if isinstance(body, dict) else {}
     except urllib.error.HTTPError as e:
-        return e.code
+        return e.code, {}
     except Exception:
-        return None
+        return None, {}
 
 
 def send_event(event: dict) -> None:
@@ -57,26 +68,33 @@ def send_event(event: dict) -> None:
     token = c.get("connections", {}).get("hermes", {}).get("token")
     if not token:
         return
-    if post(f"{api_url(c)}/ping/events", event, token) == 401:
+    status, body = post(f"{api_url(c)}/ping/events", event, token)
+    if status == 401:
         c["connections"].pop("hermes", None)
         save_config(c)
+    elif isinstance(body.get("showPreview"), bool) and body["showPreview"] != c.get("showPreview"):
+        # PG-61: o app decide se o trecho pode sair; vale para os próximos avisos.
+        fresh = read_config()
+        fresh["showPreview"] = body["showPreview"]
+        save_config(fresh)
 
 
 def _background(event: dict) -> None:
     threading.Thread(target=send_event, args=(event,), daemon=True).start()
 
 
-def on_reply(session_id=None, assistant_response=None, **_):
-    if not session_id:
-        return
-    _background(
-        {
-            "type": "reply",
-            "sessionId": str(session_id),
-            "folder": Path.cwd().name or "Hermes",
-            **({"preview": assistant_response[:200]} if assistant_response else {}),
-        }
-    )
+def on_reply(session_id=None, assistant_response=None, platform=None, **_):
+    try:
+        if not session_id:
+            return
+        # No gateway (Telegram etc.) a pasta costuma ser a home: usa a plataforma no lugar.
+        folder = platform if platform and platform != "cli" else (Path.cwd().name or "Hermes")
+        event = {"type": "reply", "sessionId": str(session_id), "folder": str(folder)[:120]}
+        if read_config().get("showPreview") is True and isinstance(assistant_response, str) and assistant_response:
+            event["preview"] = assistant_response[:200]
+        _background(event)
+    except Exception:
+        pass
 
 
 _last_limit = {"at": 0.0}

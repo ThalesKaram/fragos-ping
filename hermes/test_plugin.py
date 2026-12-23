@@ -46,7 +46,20 @@ class PluginTest(unittest.TestCase):
     def sync(self):
         return mock.patch.object(ping, "_background", ping.send_event)
 
+    def test_pg61_trecho_desligado_nao_sai(self):
+        with self.sync():
+            ping.on_reply(session_id="h1", assistant_response="segredo")
+        self.assertNotIn("preview", GOT[0]["body"])
+
+    def test_resposta_nao_texto_nao_quebra(self):
+        with self.sync():
+            ping.on_reply(session_id="h1", assistant_response=[{"type": "text"}])
+        self.assertNotIn("preview", GOT[0]["body"])
+
     def test_pg12_resposta_manda_pasta_sessao_e_trecho(self):
+        c = ping.read_config()
+        c["showPreview"] = True
+        ping.save_config(c)
         with self.sync():
             ping.on_reply(session_id="h1", assistant_response="z" * 300, platform="cli", model="m")
         self.assertEqual(len(GOT), 1)

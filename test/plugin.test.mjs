@@ -17,6 +17,8 @@ before(async () => {
       if (req.url === '/ping/connect') {
         const ok = JSON.parse(b).code === 'ABC234';
         res.writeHead(ok ? 201 : 400, { 'content-type': 'application/json' }).end(JSON.stringify(ok ? { token: 'tok' } : {}));
+      } else if (req.headers.authorization === 'Bearer prev') {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ showPreview: true }));
       } else res.writeHead(req.headers.authorization === 'Bearer dead' ? 401 : 204).end();
     });
   });
@@ -59,13 +61,40 @@ test('PG-02/PG-03: conectar guarda o token e põe a barra do Ping, guardando a a
   assert.deepEqual(got[0].body.agent, 'claude_code');
 });
 
+test('Crítico: settings.json com BOM ou inválido não é sobrescrito', async () => {
+  mkdirSync(join(home, '.claude'));
+  const original = '\ufeff{"permissions":{"allow":["Bash"]},"statusLine":{"type":"command","command":"echo x"}}';
+  writeFileSync(join(home, '.claude', 'settings.json'), original);
+  const r = await run('connect.mjs', ['abc234']);
+  assert.match(r.stdout, /^OK/);
+  const after = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8').replace(/^\ufeff/, ''));
+  assert.deepEqual(after.permissions, { allow: ['Bash'] });
+  writeFileSync(join(home, '.claude', 'settings.json'), '{ quebrado');
+  const r2 = await run('connect.mjs', ['abc234']);
+  assert.match(r2.stdout, /^ERRO/);
+  assert.equal(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'), '{ quebrado');
+});
+
+test('Importante: barra de status aponta para cópia fixa em ~/.fragos (sobrevive a update do plugin)', async () => {
+  await run('connect.mjs', ['abc234']);
+  const settings = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
+  assert.ok(settings.statusLine.command.includes('.fragos/ping/statusline.mjs'), settings.statusLine.command);
+  assert.ok(readFileSync(join(home, '.fragos', 'ping', 'statusline.mjs'), 'utf8').length > 0);
+});
+
 test('PG-04: código inválido não muda nada', async () => {
   const r = await run('connect.mjs', ['ZZZZZZ']);
   assert.match(r.stdout, /^CODIGO_INVALIDO/);
 });
 
-test('PG-10: Stop manda só pasta, sessão e começo da resposta (até 200)', async () => {
+test('PG-61: com trecho desligado (padrão), a resposta não sai do computador', async () => {
   writeConfig({ connections: { claude_code: { token: 'tok' } } });
+  await run('stop.mjs', [], JSON.stringify({ session_id: 's1', cwd: '/a/proj', last_assistant_message: 'segredo' }));
+  assert.equal(got[0].body.preview, undefined);
+});
+
+test('PG-10: Stop manda só pasta, sessão e começo da resposta (até 200) quando o app permite', async () => {
+  writeConfig({ connections: { claude_code: { token: 'tok' } }, showPreview: true });
   const r = await run('stop.mjs', [], JSON.stringify({ session_id: 's1', cwd: '/home/eu/projetos/frag-mobile', transcript_path: '/x', last_assistant_message: 'y'.repeat(300) }));
   assert.equal(r.status, 0);
   assert.equal(got.length, 1);
@@ -73,6 +102,14 @@ test('PG-10: Stop manda só pasta, sessão e começo da resposta (até 200)', as
   assert.deepEqual(Object.keys(got[0].body).sort(), ['folder', 'preview', 'sessionId', 'type']);
   assert.equal(got[0].body.folder, 'frag-mobile');
   assert.equal(got[0].body.preview.length, 200);
+});
+
+test('PG-61: a resposta da API liga o trecho para os próximos avisos', async () => {
+  writeConfig({ connections: { claude_code: { token: 'prev' } } });
+  await run('stop.mjs', [], JSON.stringify({ session_id: 's1', cwd: '/a/b', last_assistant_message: 'oi' }));
+  assert.equal(config().showPreview, true);
+  await run('stop.mjs', [], JSON.stringify({ session_id: 's1', cwd: '/a/b', last_assistant_message: 'oi' }));
+  assert.equal(got[1].body.preview, 'oi');
 });
 
 test('PG-60: 401 (desconectado no app) apaga o token local', async () => {
